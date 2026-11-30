@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the configured quota collection interval every minute
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=1min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

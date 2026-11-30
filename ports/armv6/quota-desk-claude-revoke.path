@@ -1,0 +1,9 @@
+[Unit]
+Description=Handle local Claude credential removal requests
+
+[Path]
+PathExists=@HOME@/.local/share/quota-desk/claude-revoke.request
+Unit=quota-desk-claude.service
+
+[Install]
+WantedBy=multi-user.target

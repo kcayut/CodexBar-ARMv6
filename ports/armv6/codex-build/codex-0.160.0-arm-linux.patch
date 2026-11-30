@@ -1,0 +1,46 @@
+--- a/codex-rs/linux-sandbox/src/landlock.rs
++++ b/codex-rs/linux-sandbox/src/landlock.rs
+@@ -180,8 +180,8 @@
+     mode: NetworkSeccompMode,
+     managed_network: Option<&ManagedNetworkSandboxContext>,
+ ) -> std::result::Result<(), SandboxErr> {
+-    fn deny_syscall(rules: &mut BTreeMap<i64, Vec<SeccompRule>>, nr: i64) {
+-        rules.insert(nr, vec![]); // empty rule vec = unconditional match
++    fn deny_syscall(rules: &mut BTreeMap<i64, Vec<SeccompRule>>, nr: libc::c_long) {
++        rules.insert(i64::from(nr), vec![]); // empty rule vec = unconditional match
+     }
+ 
+     // Build rule map.
+@@ -227,8 +227,8 @@
+                 libc::AF_UNIX as u64,
+             )?])?;
+ 
+-            rules.insert(libc::SYS_socket, vec![unix_only_rule.clone()]);
+-            rules.insert(libc::SYS_socketpair, vec![unix_only_rule]);
++            rules.insert(i64::from(libc::SYS_socket), vec![unix_only_rule.clone()]);
++            rules.insert(i64::from(libc::SYS_socketpair), vec![unix_only_rule]);
+         }
+         NetworkSeccompMode::ProxyRouted => {
+             // In proxy-routed mode we allow IP sockets in the isolated
+@@ -264,8 +264,8 @@
+                 SeccompCmpOp::Ne,
+                 libc::AF_UNIX as u64,
+             )?])?;
+-            rules.insert(libc::SYS_socket, vec![deny_non_ip_socket]);
+-            rules.insert(libc::SYS_socketpair, vec![deny_non_unix_socketpair]);
++            rules.insert(i64::from(libc::SYS_socket), vec![deny_non_ip_socket]);
++            rules.insert(i64::from(libc::SYS_socketpair), vec![deny_non_unix_socketpair]);
+         }
+         NetworkSeccompMode::VmSocketRestricted => {
+             let deny_vsock = SeccompRule::new(vec![SeccompCondition::new(
+@@ -274,8 +274,8 @@
+                 SeccompCmpOp::Eq,
+                 libc::AF_VSOCK as u64,
+             )?])?;
+-            rules.insert(libc::SYS_socket, vec![deny_vsock.clone()]);
+-            rules.insert(libc::SYS_socketpair, vec![deny_vsock]);
++            rules.insert(i64::from(libc::SYS_socket), vec![deny_vsock.clone()]);
++            rules.insert(i64::from(libc::SYS_socketpair), vec![deny_vsock]);
+         }
+     }
+ 

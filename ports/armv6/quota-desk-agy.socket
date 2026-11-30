@@ -1,0 +1,11 @@
+[Unit]
+Description=Quota Desk private Antigravity control socket
+
+[Socket]
+ListenStream=/run/quota-desk-agy.sock
+SocketUser=@ACCOUNT@
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

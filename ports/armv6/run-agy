@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+umask 077
+export GOMAXPROCS=1 GODEBUG=asyncpreemptoff=1
+bin=/usr/local/lib/quota-desk-agy/1.5.18-qemu7.2.22
+exec "$bin/qemu-aarch64-static" "$bin/antigravity" "$@"
