@@ -1,0 +1,37 @@
+[Unit]
+Description=Quota Desk Antigravity login and usage on the Pi
+Requires=quota-desk-agy.socket
+After=quota-desk-agy.socket network.target
+ConditionFileIsExecutable=/usr/local/lib/quota-desk-agy/run-agy
+
+[Service]
+User=quota-desk-agy
+Group=quota-desk-agy
+ReadWritePaths=/var/lib/quota-desk-agy
+WorkingDirectory=/usr/local/lib/quota-desk-native
+ExecStart=/usr/bin/python3 -B /usr/local/lib/quota-desk-native/agy_service.py
+Environment=PYTHONNOUSERSITE=1
+UnsetEnvironment=SSH_AUTH_SOCK SSH_AGENT_PID SSLKEYLOGFILE
+StandardOutput=null
+StandardError=null
+LimitCORE=0
+CoredumpFilter=0x0
+UMask=0077
+Nice=5
+PrivateTmp=yes
+PrivatePIDs=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+InaccessiblePaths=-/usr/bin/sudo -/run/systemd/journal -/dev/log
+CapabilityBoundingSet=
+Restart=on-failure
+TimeoutStopSec=12s
+RestartSec=5

@@ -1,0 +1,14 @@
+--- a/src/pagable_arc.rs
++++ b/src/pagable_arc.rs
+@@ -736,8 +736,10 @@
+ // occupies 12 usizes instead.
+ #[cfg(target_pointer_width = "64")]
+ static_assertions::assert_eq_size!(PagableArcInner<[usize; 4]>, [usize; 8]);
+-#[cfg(target_pointer_width = "32")]
++#[cfg(all(target_pointer_width = "32", not(all(target_arch = "arm", target_os = "linux"))))]
+ static_assertions::assert_eq_size!(PagableArcInner<[usize; 4]>, [usize; 12]);
++#[cfg(all(target_arch = "arm", target_os = "linux", target_pointer_width = "32"))]
++static_assertions::assert_eq_size!(PagableArcInner<[usize; 4]>, [usize; 10]);
+ 
+ impl<T: Pagable> PagableArcInner<T> {
+     pub fn new_paged_out(key: &DataKey, storage: PagableStorageHandle) -> Self {

@@ -1,4 +1,5 @@
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 
@@ -6,6 +7,42 @@ import device_settings as settings
 
 
 class DeviceSettingsTest(unittest.TestCase):
+    def test_pages_preserve_order_and_balance_the_last_page_for_every_supported_count(self):
+        providers = list(reversed(settings.PANEL_NAMES))
+        for count in range(1, len(providers) + 1):
+            with self.subTest(count=count):
+                pages = settings.panel_pages(providers[:count])
+                sizes = [len(page) for page in pages]
+                self.assertEqual([key for page in pages for key in page], providers[:count])
+                self.assertEqual(len(pages), (count + 2) // 3)
+                self.assertTrue(all(1 <= n <= 3 for n in sizes))
+                self.assertEqual(sizes, sorted(sizes, reverse=True))
+                self.assertLessEqual(max(sizes) - min(sizes), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "panel").mkdir()
+            settings.save_panel_rows(home, providers)
+            self.assertEqual(settings.load(home)["panel_rows"], providers)
+            self.assertEqual(settings.load(home / "panel")["panel_rows"], providers)
+
+    def test_panel_order_survives_other_changes_and_only_safe_ids_reach_feed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            panel = home / "panel"
+            panel.mkdir()
+            rows = ["openrouter", "antigravity"]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                save_device = pool.submit(settings.save, home, "UTC", "en", 3)
+                save_panel = pool.submit(settings.save_panel_rows, home, rows)
+                save_device.result()
+                save_panel.result()
+            self.assertEqual(settings.load(home), dict(timezone="UTC", language="en", interval=3, panel_rows=rows))
+            self.assertEqual(settings.load(panel), settings.load(home))
+            for bad in ([], ["codex"] * 2, ["openrouter"] * 4, ["unexpected"], [{"secret": "test"}], "codex"):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    settings.save_panel_rows(home, bad)
+                self.assertEqual(settings.load(panel)["panel_rows"], rows)
+
     def test_defaults_persistence_and_invalid_submissions(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

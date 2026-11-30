@@ -10,12 +10,35 @@ import sys
 import tempfile
 import time
 
+if __package__:
+    from . import panel_feed
+    from .provider_catalog import UPSTREAM_CATALOG, panel_source
+else:
+    import panel_feed
+    from provider_catalog import UPSTREAM_CATALOG, panel_source
+
 SUMMARY = Path.home() / ".local/share/quota-desk/summary.json"
 LIMIT = 64 * 1024
 MAX_STAMP = 253402214399
-SOURCES = {"codex": {"oauth"}, "gemini": {"cli", "web", "antigravity", "pending"},
-           "deepseek": {"api", "web", "pending"}, "claude": {"auto"}, "copilot": {"auto"}}
+SOURCES = dict((ident, {source}) for ident, source in map(panel_source, UPSTREAM_CATALOG))
+SOURCES.update(gemini={"cli", "web", "antigravity", "pending"}, deepseek={"api", "web", "pending"},
+               claude={"auto", "manual"}, copilot={"auto", "api"})
 PERCENT_LABELS = {"5h", "7d", "Pool", "Pro", "Flash", "Lite", "Premium", "Chat"}
+NUMERIC_LABELS = PERCENT_LABELS | {"USD", "CNY", "EUR", "DIEM", "Credits", "Points", "Tokens", "Chars",
+                                   "Month", "Daily", "Plan", "Purchased", "Daily USD", "MTD USD", "Requests",
+                                   "Balance", "Left", "Used", "Limit", "Quota", "Included", "Key USD", "30d cost USD",
+                                   "Flash Lite", "Plan USD", "Extra USD", "Reserved", "Plan cr", "Key cr",
+                                   "Extra cr", "HC", "Week cr", "Org cr", "Cap USD", "Input", "Output", "Used USD",
+                                   "Search 1h", "Window", "Extra", "Images", "Day USD", "Mo USD", "Used D USD",
+                                   "Req 30d", "Hours 30d", "On-demand USD", "7d used credits", "Budget",
+                                   "User USD", "Team USD", "Key used USD", "User used USD", "Team used USD",
+                                   "Key MTD USD", "User MTD USD", "Wallet USD", "Used cr 1d", "Used ACU 30d", "Used RPM",
+                                   "24h used tokens", "Month left", "AFP 5h", "AFP 7d", "AFP Month",
+                                   "Add-on used", "Cr/seat", "7d review PRs", "Loaded GB", "Node GB", "Tokens 30d",
+                                   "Est USD 30d", "Standard cr", "Pro cr", "Max cr", "7d cost USD", "Posts used"}
+CURRENCY_LABEL = re.compile(r"(?:(?:30d|MTD) )?[A-Z]{3}")
+NUMBER = re.compile(r"-?[0-9]{1,18}(?:\.[0-9]{1,24})?")
+PERCENT = re.compile(r"(?:100(?:\.0{1,2})?|[1-9]?[0-9](?:\.[0-9]{1,2})?)%")
 
 
 def unique_keys(pairs):
@@ -65,10 +88,16 @@ def decode(raw):
             if not keys(metric, "label value") or not all(isinstance(s, str) for s in metric.values()):
                 raise ValueError("額度欄位不符")
             label, value = metric["label"], metric["value"]
+            if source == "manual" and label not in ("5h", "7d"):
+                raise ValueError("額度欄位不符")
             if name == "deepseek":
                 valid = label in ("USD", "CNY") and re.fullmatch(r"-?[0-9]{1,12}\.[0-9]{2}", value)
-            else:
+            elif name in ("codex", "gemini", "claude") or (name == "copilot" and source == "auto"):
                 valid = label in PERCENT_LABELS and (value == "--" or re.fullmatch(r"(?:100|[1-9]?[0-9])%", value))
+            else:
+                valid = (((label in NUMERIC_LABELS or CURRENCY_LABEL.fullmatch(label))
+                          and (NUMBER.fullmatch(value) or PERCENT.fullmatch(value) or value == "--"))
+                         or (name == "openrouter" and label == "Key cap" and value == "None"))
             if not valid:
                 raise ValueError("額度數值不符")
     return doc
@@ -104,7 +133,7 @@ def atomic_write(path, raw):
             temp.unlink(missing_ok=True)
 
 
-def save(raw, path, current_boot, now):
+def save(raw, path, current_boot, now, *, local_update=False):
     doc = decode(raw)
     digest = hashlib.sha256(raw).hexdigest()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -120,7 +149,8 @@ def save(raw, path, current_boot, now):
                 prior = decode(prior_raw)
             except (ValueError, RecursionError):
                 prior = {}
-            if doc["updated_at"] <= prior.get("updated_at", 0):
+            previous_stamp = prior.get("updated_at", 0)
+            if doc["updated_at"] < previous_stamp or (doc["updated_at"] == previous_stamp and not local_update):
                 raise ValueError("摘要早於已收到的版本")
             receipt = {"sha256": digest, "updated_at": doc["updated_at"], "boot_id": current_boot, "monotonic": now}
             # Commit the paired clock first. A reader can detect the short mismatch by hash.
@@ -130,6 +160,8 @@ def save(raw, path, current_boot, now):
         stored = hashlib.sha256(path.read_bytes()).hexdigest()
         if stored != digest:
             raise OSError("讀回摘要不符")
+        if path.name == "summary.json":
+            panel_feed.publish_summary(path.parent)
         return stored
     finally:
         os.close(directory)

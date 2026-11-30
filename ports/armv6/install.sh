@@ -45,8 +45,10 @@ fi
 dest=/usr/local/lib/quota-desk-display
 sudo install -d -m 755 "$dest/waveshare_epd"
 sudo install -m 644 "$tmp_dir"/*.py "$dest/waveshare_epd/"
-sudo install -m 644 "$code_dir/device_settings.py" "$code_dir/receive.py" "$code_dir/display.py" "$dest/"
+sudo install -m 644 "$code_dir/provider_catalog.py" "$code_dir/panel_feed.py" "$code_dir/device_settings.py" "$code_dir/receive.py" "$code_dir/display.py" "$dest/"
 install -d -m 700 "$HOME/.local/share/quota-desk"
+sudo /bin/sh "$code_dir/install_panel.sh" "$account" "$HOME"
+/usr/bin/python3 -B "$dest/panel_feed.py" "$HOME/.local/share/quota-desk"
 sudo raspi-config nonint do_spi 0
 
 cat > "$tmp_dir/quota-desk-display.service" <<EOF

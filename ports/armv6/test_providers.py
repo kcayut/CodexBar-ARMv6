@@ -12,6 +12,12 @@ def fake(data):
 
 
 class NativeProvidersTest(unittest.TestCase):
+    def test_manual_claude_never_accepts_or_transmits_a_credential(self):
+        self.assertIsNone(providers.PROVIDERS["claude"]["credential"])
+        with patch("providers.request_json") as request, self.assertRaises(providers.ProviderError):
+            providers.fetch("claude", "synthetic-test-input")
+        request.assert_not_called()
+
     def read(self, provider, *data):
         with patch("providers.build_opener") as build:
             client = build.return_value
@@ -60,6 +66,39 @@ class NativeProvidersTest(unittest.TestCase):
                      {"groups": [{"buckets": [{"bucketId": "gemini-5h", "remaining": {}}]}]}]:
             with self.assertRaises(providers.ProviderError):
                 self.read("antigravity", account, data)
+
+    def test_agy_uses_only_live_standard_gemini_windows(self):
+        weekly = {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.8791952133178711}
+        session = {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0}
+
+        def parse(buckets, **fields):
+            report = {"status": "SUCCESS", "num_turns": 0, "usage": {"total_tokens": 321},
+                      "command": {"name": "usage", "data": {"groups": [{"buckets": buckets}]}}}
+            return [item["value"] for item in providers.agy_usage(json.dumps({**report, **fields}).encode())]
+
+        self.assertEqual(parse([session, weekly]), ["0%", "88%"])
+        # CodexBar v0.84 also accepts /usage reports that encode the window only in the bucket ID.
+        self.assertEqual(parse([{"id": "gemini-5h", "remaining_fraction": 0.6}]), ["60%", "--"])
+        self.assertEqual(parse([{**session, "remaining_fraction": -0.0},
+                                {**weekly, "remaining_fraction": 1}]), ["0%", "100%"])
+        for ignored in ({"id": "3p-5h"}, {"id": "gemini-argon-weekly"}, {"window": "weekly"},
+                        {"window": None}, {"disabled": True}, {"remaining_fraction": None},
+                        {"reset_time": "2000-01-01T00:00:00Z"}):
+            with self.subTest(ignored=ignored):
+                self.assertEqual(parse([weekly, {**session, **ignored}]), ["--", "88%"])
+        for invalid in (True, "0.9", -0.1, 1.1, None):
+            with self.subTest(invalid=invalid), self.assertRaises(providers.ProviderError):
+                parse([{**session, "remaining_fraction": invalid}])
+        for envelope in ({"status": "ERROR"}, {"num_turns": 1}, {"error": "failed"},
+                         {"command": {"name": "model", "data": {"groups": []}}}):
+            with self.subTest(envelope=envelope), self.assertRaises(providers.ProviderError):
+                parse([weekly], **envelope)
+        for buckets in ([weekly, weekly], [], [{**weekly, "reset_time": "invalid"}]):
+            with self.assertRaises(providers.ProviderError):
+                parse(buckets)
+        for raw in (b"invalid", b"x" * (providers.MAX_BODY + 1)):
+            with self.assertRaises(providers.ProviderError):
+                providers.agy_usage(raw)
 
     def test_ineligible_or_missing_project_never_contacts_quota_endpoint(self):
         for account in ({}, {"ineligibleTiers": [{"reasonCode": "GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT"}]}):

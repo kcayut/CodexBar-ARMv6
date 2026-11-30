@@ -21,6 +21,31 @@ def payload(stamp=NOW):
 
 
 class ReceiveTests(unittest.TestCase):
+    def test_api_service_amounts_require_catalog_ids_fixed_units_and_numeric_values(self):
+        doc = json.loads(payload())
+        item = doc["services"][0]
+        for ident, label, value in (("openrouter", "Key USD", "4.23"), ("openrouter", "Key cap", "None"),
+                                    ("gemini-cli", "Pro", "27%"), ("elevenlabs", "Chars", "28345")):
+            item.update(id=ident, source="api", metrics=[{"label": label, "value": value}])
+            self.assertEqual(decode(json.dumps(doc).encode())["services"][0], item)
+        for ident, label, value in (("unregistered", "USD", "4"), ("elevenlabs", "Chars", "secret-xyz"),
+                                    ("elevenlabs", "Key cap", "None"), ("tavily", "secret-xyz", "7"),
+                                    ("elevenlabs", "Chars", "104%")):
+            item.update(id=ident, metrics=[{"label": label, "value": value}])
+            with self.subTest(ident=ident, label=label, value=value), self.assertRaises(ValueError):
+                decode(json.dumps(doc).encode())
+
+    def test_claude_manual_windows_and_legacy_automatic_source(self):
+        doc = json.loads(payload())
+        claude = doc["services"][0]
+        claude.update(id="claude", source="manual")
+        self.assertEqual(decode(json.dumps(doc).encode())["services"][0], claude)
+        claude["metrics"][0]["label"] = "Pro"
+        with self.assertRaises(ValueError):
+            decode(json.dumps(doc).encode())
+        claude["source"] = "auto"
+        self.assertEqual(decode(json.dumps(doc).encode())["services"][0], claude)
+
     def test_ack_uses_exact_bytes_duplicate_and_replay_preserve_time(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "state/summary.json"

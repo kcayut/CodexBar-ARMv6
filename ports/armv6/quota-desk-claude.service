@@ -1,0 +1,36 @@
+[Unit]
+Description=Read the owner's Claude Code usage on this Pi
+After=network.target
+RequiresMountsFor=@HOME@/.local/share/quota-desk
+
+[Service]
+Type=oneshot
+User=@ACCOUNT@
+WorkingDirectory=/usr/local/lib/quota-desk-native
+Environment=QUOTA_DESK_HOME=@HOME@/.local/share/quota-desk
+Environment=QUOTA_DESK_CLAUDE_VERIFY_BIND=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /usr/local/lib/quota-desk-native/state.py collect-claude
+StandardOutput=null
+StandardError=null
+LimitCORE=0
+CoredumpFilter=0x0
+TimeoutStartSec=5min
+Nice=10
+OOMScoreAdjust=400
+UMask=0077
+NoNewPrivileges=yes
+PrivatePIDs=yes
+RestrictNamespaces=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=@HOME@/.local/share/quota-desk -@HOME@/.local/share/quota-claude-probe/profile
+BindReadOnlyPaths=-@HOME@/.local/share/quota-claude-probe/2.1.112
+InaccessiblePaths=-@HOME@/.ssh -/usr/bin/sudo -/run/systemd/journal -/dev/log
+UnsetEnvironment=SSH_AUTH_SOCK SSH_AGENT_PID SSLKEYLOGFILE
+CapabilityBoundingSet=
+ReadWritePaths=@HOME@/.local/share/quota-desk -@HOME@/.local/share/quota-claude-probe/profile
+
+[Install]
+WantedBy=quota-desk-collect.service
